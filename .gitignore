@@ -1,0 +1,24 @@
+# Virtual environments & Python artifacts
+backend/venv/
+venv/
+__pycache__/
+*.py[cod]
+*.class
+*.egg-info/
+.pytest_cache/
+
+# Database & uploaded clinical files
+*.db
+*.sqlite
+*.sqlite3
+backend/uploads/
+
+# Frontend dependencies & build output
+frontend/node_modules/
+frontend/dist/
+
+# Environment variables & editor/OS files
+.env
+.env.local
+.vscode/
+.DS_Store
