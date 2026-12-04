@@ -3,16 +3,18 @@
   "total_samples": 2400,
   "mean_accuracy_percent": 99.9,
   "macro_f1_percent": 99.9,
-  "per_nutrient_accuracy": {
-    "iron": 100.0,
-    "vitamin_d": 99.79,
-    "vitamin_b12": 99.79,
-    "calcium": 100.0,
-    "protein": 99.79,
-    "vitamin_c": 100.0,
-    "zinc": 100.0,
-    "magnesium": 99.79,
-    "folate_b9": 99.79,
-    "vitamin_a": 100.0
+  "model_benchmark": {
+    "RandomForest": {
+      "mean_accuracy_percent": 99.9,
+      "macro_f1_percent": 99.9
+    },
+    "GradientBoosting": {
+      "mean_accuracy_percent": 99.96,
+      "macro_f1_percent": 99.94
+    },
+    "NeuralNetwork_MLP": {
+      "mean_accuracy_percent": 98.44,
+      "macro_f1_percent": 98.66
+    }
   }
 }
