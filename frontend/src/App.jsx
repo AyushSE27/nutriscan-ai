@@ -29,9 +29,11 @@ const FSSAI_INDIAN_FOODS = [
 // Primary sidebar navigation items
 const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard Overview" },
-  { id: "profile", label: "Health Profile" },
   { id: "diary", label: "Indian Food Diary" },
   { id: "health", label: "Symptoms & Lab Report" },
+  { id: "mealplan", label: "Meal Plan & Recipes" },
+  { id: "progress", label: "Supplements & Progress" },
+  { id: "profile", label: "Health Profile" },
   { id: "settings", label: "Settings" }
 ];
 
@@ -91,8 +93,10 @@ export default function App() {
     iron: 55,
     calcium: 8.8
   });
+  const [labFile, setLabFile] = useState(null);
 
   const [predictions, setPredictions] = useState(null);
+  const [planData, setPlanData] = useState(null);
 
   // Sync responsive layout with browser window size
   useEffect(() => {
@@ -130,20 +134,23 @@ export default function App() {
     { calories: 0, protein_g: 0, carbs_g: 0, fats_g: 0, iron_mg: 0, calcium_mg: 0 }
   );
 
+  // Fetch daily summary, ML predictions, and personalized meal/progress plan
   const fetchDashboardData = async (uid, forceNotice = false) => {
     const activeId = uid || user?.id;
     if (!activeId) return;
     setIsSyncing(true);
     setErrMsg("");
     try {
-      const [sumRes, predRes] = await Promise.all([
+      const [sumRes, predRes, planRes] = await Promise.all([
         axios.get(`${apiUrl}/diary/daily-summary/${activeId}?_t=${Date.now()}`),
-        axios.get(`${apiUrl}/ml/predict/${activeId}?_t=${Date.now()}`)
+        axios.get(`${apiUrl}/ml/predict/${activeId}?_t=${Date.now()}`),
+        axios.get(`${apiUrl}/recommendations/plan/${activeId}?_t=${Date.now()}`).catch(() => ({ data: null }))
       ]);
       setDailySummary(sumRes.data || null);
       setPredictions(predRes.data || null);
+      if (planRes.data) setPlanData(planRes.data);
       if (forceNotice && showRefreshNotice) {
-        setMsg(`Dashboard refreshed at ${new Date().toLocaleTimeString()} — Latest diet & ML scores synced.`);
+        setMsg(`Dashboard refreshed at ${new Date().toLocaleTimeString()} — Diet, ML & Meal Plan synced.`);
       }
     } catch (e) {
       setErrMsg(e.response?.data?.detail || "Could not refresh dashboard data from backend.");
@@ -188,7 +195,7 @@ export default function App() {
     try {
       const res = await axios.put(`${apiUrl}/auth/profile/${user.id}`, profile);
       await fetchDashboardData(user.id, false);
-      setMsg(`Profile saved! Calculated BMI: ${res.data.bmi} — Dashboard updated.`);
+      setMsg(`Profile saved! Calculated BMI: ${res.data.bmi} — Dashboard & Meal Plan updated.`);
       setTab("dashboard");
     } catch (err) {
       setErrMsg(err.response?.data?.detail || "Failed to save profile.");
@@ -297,7 +304,7 @@ export default function App() {
       const loggedCal = batchTotals.calories.toFixed(1);
       setSelectedMeals([]);
       await fetchDashboardData(user.id, false);
-      setMsg(`${countLogged} food item(s) logged (${loggedCal} kcal total) — Dashboard updated.`);
+      setMsg(`${countLogged} food item(s) logged (${loggedCal} kcal total) — Dashboard & Meal Plan updated.`);
       setTab("dashboard");
     } catch (err) {
       setErrMsg(err.response?.data?.detail || "Failed to log selected meals.");
@@ -327,6 +334,15 @@ export default function App() {
       fd.append("user_id", user.id);
       Object.entries(lab).forEach(([k, v]) => fd.append(k, v));
       await axios.post(`${apiUrl}/health/lab-report`, fd);
+
+      if (labFile) {
+        const fileFd = new FormData();
+        fileFd.append("user_id", user.id);
+        fileFd.append("file", labFile);
+        await axios.post(`${apiUrl}/health/upload-lab-file`, fileFd).catch(() => {});
+        setLabFile(null);
+      }
+
       await fetchDashboardData(user.id, false);
       setMsg("Lab report saved — Dashboard & Bayesian ML scores updated.");
       setTab("dashboard");
@@ -581,7 +597,9 @@ export default function App() {
                     setDrawerOpen(false);
                     setMsg("");
                     setErrMsg("");
-                    if (item.id === "dashboard") await fetchDashboardData(user.id, false);
+                    if (item.id === "dashboard" || item.id === "mealplan" || item.id === "progress") {
+                      await fetchDashboardData(user.id, false);
+                    }
                   }}
                   style={{
                     textAlign: "left",
@@ -628,7 +646,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => { setUser(null); setDrawerOpen(false); setDailySummary(null); setPredictions(null); setSelectedMeals([]); }}
+            onClick={() => { setUser(null); setDrawerOpen(false); setDailySummary(null); setPredictions(null); setPlanData(null); setSelectedMeals([]); }}
             style={{
               background: "#dc2626",
               color: "#fff",
@@ -657,6 +675,7 @@ export default function App() {
           </div>
         )}
 
+        {/* Section 1: Dashboard Overview */}
         {tab === "dashboard" && (
           <div>
             <div style={{ display: "flex", flexDirection: isMobile ? "column" : "row", justifyContent: "space-between", alignItems: isMobile ? "stretch" : "center", gap: "12px", marginBottom: "14px" }}>
@@ -763,29 +782,7 @@ export default function App() {
           </div>
         )}
 
-        {tab === "profile" && (
-          <div style={boxStyle}>
-            <h3 style={{ marginTop: 0 }}>User Health Profile</h3>
-            <form onSubmit={saveProfile}>
-              <label>Age</label>
-              <input style={inputStyle} type="number" value={profile.age} onChange={(e) => setProfile({ ...profile, age: +e.target.value })} />
-              <label>Gender</label>
-              <input style={inputStyle} value={profile.gender} onChange={(e) => setProfile({ ...profile, gender: e.target.value })} />
-              <label>Weight (kg)</label>
-              <input style={inputStyle} type="number" value={profile.weight_kg} onChange={(e) => setProfile({ ...profile, weight_kg: +e.target.value })} />
-              <label>Height (cm)</label>
-              <input style={inputStyle} type="number" value={profile.height_cm} onChange={(e) => setProfile({ ...profile, height_cm: +e.target.value })} />
-              <label>Medical Conditions</label>
-              <input style={inputStyle} value={profile.medical_conditions} onChange={(e) => setProfile({ ...profile, medical_conditions: e.target.value })} />
-              <label>Dietary Restrictions</label>
-              <input style={inputStyle} value={profile.dietary_restrictions} onChange={(e) => setProfile({ ...profile, dietary_restrictions: e.target.value })} />
-              <label>Health Goals</label>
-              <input style={inputStyle} value={profile.health_goals} onChange={(e) => setProfile({ ...profile, health_goals: e.target.value })} />
-              <button style={btnStyle} type="submit">Save Health Profile</button>
-            </form>
-          </div>
-        )}
-
+        {/* Section 2: FSSAI / ICMR-NIN Indian Food Diary */}
         {tab === "diary" && (
           <div style={boxStyle}>
             <h3 style={{ marginTop: 0 }}>Indian Food Diary (FSSAI & ICMR-IFCT Reference Database)</h3>
@@ -955,6 +952,7 @@ export default function App() {
           </div>
         )}
 
+        {/* Section 3: Symptoms & Lab Report (with File Upload) */}
         {tab === "health" && (
           <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: "18px" }}>
             <div style={boxStyle}>
@@ -971,7 +969,7 @@ export default function App() {
               </form>
             </div>
             <div style={boxStyle}>
-              <h3 style={{ marginTop: 0 }}>Blood Test Lab Values</h3>
+              <h3 style={{ marginTop: 0 }}>Blood Test Lab Values & Report Upload</h3>
               <form onSubmit={saveLab}>
                 {["hemoglobin", "vitamin_d", "vitamin_b12", "iron", "calcium"].map((k) => (
                   <div key={k}>
@@ -980,12 +978,155 @@ export default function App() {
                       onChange={(e) => setLab({ ...lab, [k]: +e.target.value })} />
                   </div>
                 ))}
+                <label>Upload Lab Report PDF / Image (Optional)</label>
+                <input
+                  style={inputStyle}
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.txt"
+                  onChange={(e) => setLabFile(e.target.files?.[0] || null)}
+                />
                 <button style={btnStyle} type="submit">Save Lab Report</button>
               </form>
             </div>
           </div>
         )}
 
+        {/* Section 4: Personalized Diet Recommendations, 7-Day Meal Plan & Recipes */}
+        {tab === "mealplan" && (
+          <div>
+            <div style={boxStyle}>
+              <h3 style={{ marginTop: 0 }}>Targeted Food Recommendations ({planData?.dietary_preference || profile.dietary_restrictions})</h3>
+              {Array.isArray(planData?.food_recommendations) && planData.food_recommendations.length > 0 ? (
+                <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)", gap: "12px" }}>
+                  {planData.food_recommendations.map((rec) => (
+                    <div key={rec.nutrient} style={{ background: theme.subCardBg, border: `1px solid ${theme.border}`, borderRadius: "8px", padding: "14px" }}>
+                      <div style={{ fontWeight: "bold", color: "#22c55e", marginBottom: "4px" }}>
+                        {rec.nutrient} ({rec.risk_score_percent}% Risk)
+                      </div>
+                      <ul style={{ margin: "6px 0 0", paddingLeft: "18px", fontSize: "13px" }}>
+                        {rec.recommended_foods.map((food) => (
+                          <li key={food} style={{ marginBottom: "4px" }}>{food}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ color: theme.muted, margin: 0 }}>Log meals or symptoms to generate targeted deficiency-correcting foods.</p>
+              )}
+            </div>
+
+            <div style={boxStyle}>
+              <h3 style={{ marginTop: 0 }}>7-Day Personalized Indian Meal Planner</h3>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", minWidth: "620px", borderCollapse: "collapse", textAlign: "left" }}>
+                  <thead>
+                    <tr style={{ borderBottom: `2px solid ${theme.border}` }}>
+                      <th style={{ padding: "10px" }}>Day</th>
+                      <th style={{ padding: "10px" }}>Breakfast</th>
+                      <th style={{ padding: "10px" }}>Lunch</th>
+                      <th style={{ padding: "10px" }}>Evening Snack</th>
+                      <th style={{ padding: "10px" }}>Dinner</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(planData?.meal_plan_7_days || []).map((row) => (
+                      <tr key={row.day} style={{ borderBottom: `1px solid ${theme.border}`, fontSize: "13px" }}>
+                        <td style={{ padding: "10px", fontWeight: "bold" }}>{row.day}</td>
+                        <td style={{ padding: "10px" }}>{row.breakfast}</td>
+                        <td style={{ padding: "10px" }}>{row.lunch}</td>
+                        <td style={{ padding: "10px" }}>{row.evening_snack}</td>
+                        <td style={{ padding: "10px" }}>{row.dinner}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div style={boxStyle}>
+              <h3 style={{ marginTop: 0 }}>Deficiency-Correcting Indian Recipes</h3>
+              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: "14px" }}>
+                {(planData?.recipes || []).map((r) => (
+                  <div key={r.title} style={{ background: theme.subCardBg, border: `1px solid ${theme.border}`, borderRadius: "8px", padding: "14px" }}>
+                    <div style={{ fontSize: "12px", color: "#22c55e", fontWeight: "bold" }}>Target: {r.target_nutrient} • {r.prep_time}</div>
+                    <h4 style={{ margin: "6px 0 8px" }}>{r.title}</h4>
+                    <div style={{ fontSize: "13px", marginBottom: "6px" }}><strong>Ingredients:</strong> {r.ingredients}</div>
+                    <div style={{ fontSize: "13px", color: theme.muted }}><strong>Preparation:</strong> {r.steps}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Section 5: Supplement Guidance, Longitudinal Progress (4/8/12 Weeks) & Model Evaluation */}
+        {tab === "progress" && (
+          <div>
+            <div style={boxStyle}>
+              <h3 style={{ marginTop: 0 }}>Targeted Supplement Guidance</h3>
+              {(planData?.supplement_guidance || []).map((s) => (
+                <div key={s.nutrient} style={{ padding: "12px", background: theme.subCardBg, border: `1px solid ${theme.border}`, borderRadius: "8px", marginBottom: "10px" }}>
+                  <strong>{s.nutrient}</strong> ({s.severity} Risk): <span style={{ color: theme.muted }}>{s.guidance}</span>
+                </div>
+              ))}
+            </div>
+
+            <div style={boxStyle}>
+              <h3 style={{ marginTop: 0 }}>Longitudinal Progress Tracker (4, 8 & 12-Week Adherence Projection)</h3>
+              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", gap: "12px" }}>
+                {(planData?.longitudinal_progress || []).map((p) => (
+                  <div key={p.stage} style={{ background: theme.subCardBg, border: `1px solid ${theme.border}`, borderRadius: "8px", padding: "14px" }}>
+                    <div style={{ fontSize: "12px", color: theme.muted }}>{p.stage}</div>
+                    <div style={{ fontSize: "20px", fontWeight: "bold", color: "#22c55e", marginTop: "6px" }}>
+                      Health Score: {p.health_score}/100
+                    </div>
+                    <div style={{ fontSize: "13px", color: "#f59e0b", marginTop: "4px" }}>
+                      Avg Risk: {p.avg_risk_percent}%
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {planData?.model_evaluation?.mean_accuracy_percent && (
+              <div style={boxStyle}>
+                <h3 style={{ marginTop: 0 }}>ML Model Validation Summary</h3>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "20px", fontSize: "14px" }}>
+                  <span><strong>Dataset:</strong> {planData.model_evaluation.dataset_source}</span>
+                  <span><strong>Mean Accuracy:</strong> {planData.model_evaluation.mean_accuracy_percent}%</span>
+                  <span><strong>Macro F1 Score:</strong> {planData.model_evaluation.macro_f1_percent}%</span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Section 6: User Health Profile */}
+        {tab === "profile" && (
+          <div style={boxStyle}>
+            <h3 style={{ marginTop: 0 }}>User Health Profile</h3>
+            <form onSubmit={saveProfile}>
+              <label>Age</label>
+              <input style={inputStyle} type="number" value={profile.age} onChange={(e) => setProfile({ ...profile, age: +e.target.value })} />
+              <label>Gender</label>
+              <input style={inputStyle} value={profile.gender} onChange={(e) => setProfile({ ...profile, gender: e.target.value })} />
+              <label>Weight (kg)</label>
+              <input style={inputStyle} type="number" value={profile.weight_kg} onChange={(e) => setProfile({ ...profile, weight_kg: +e.target.value })} />
+              <label>Height (cm)</label>
+              <input style={inputStyle} type="number" value={profile.height_cm} onChange={(e) => setProfile({ ...profile, height_cm: +e.target.value })} />
+              <label>Medical Conditions</label>
+              <input style={inputStyle} value={profile.medical_conditions} onChange={(e) => setProfile({ ...profile, medical_conditions: e.target.value })} />
+              <label>Dietary Restrictions</label>
+              <input style={inputStyle} value={profile.dietary_restrictions} onChange={(e) => setProfile({ ...profile, dietary_restrictions: e.target.value })} />
+              <label>Health Goals</label>
+              <input style={inputStyle} value={profile.health_goals} onChange={(e) => setProfile({ ...profile, health_goals: e.target.value })} />
+              <button style={btnStyle} type="submit">Save Health Profile</button>
+            </form>
+          </div>
+        )}
+
+        {/* Section 7: Account Settings & Personal Details */}
         {tab === "settings" && (
           <div style={boxStyle}>
             <h3 style={{ marginTop: 0 }}>Settings & Personal Details</h3>
