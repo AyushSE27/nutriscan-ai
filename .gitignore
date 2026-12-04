@@ -22,3 +22,6 @@ frontend/dist/
 .env.local
 .vscode/
 .DS_Store
+
+backend/uploaded_labs/
+

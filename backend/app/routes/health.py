@@ -105,3 +105,19 @@ def upload_lab_report(
             "calcium": report.calcium,
         },
     }
+
+import os
+from fastapi import UploadFile, File
+
+UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "uploaded_labs")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+@router.post("/upload-lab-file")
+async def upload_lab_report_file(user_id: int = Form(...), file: UploadFile = File(...)):
+    """Store uploaded blood test report PDF or image file for clinical record keeping."""
+    safe_name = f"user_{user_id}_{os.path.basename(file.filename)}"
+    dest_path = os.path.join(UPLOAD_DIR, safe_name)
+    content = await file.read()
+    with open(dest_path, "wb") as f:
+        f.write(content)
+    return {"message": "Lab report file uploaded successfully", "filename": safe_name, "size_bytes": len(content)}

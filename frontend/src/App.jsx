@@ -39,10 +39,11 @@ const NAV_ITEMS = [
 const BAR_COLORS = ["#eab308", "#ef4444", "#38bdf8", "#f97316", "#22c55e", "#6366f1", "#ec4899", "#14b8a6", "#a855f7", "#f59e0b"];
 
 export default function App() {
-  // Authentication, navigation, and theme states
   const [user, setUser] = useState(null);
   const [isLogin, setIsLogin] = useState(true);
   const [tab, setTab] = useState("dashboard");
+  const [isMobile, setIsMobile] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [apiUrl, setApiUrl] = useState(DEFAULT_API);
   const [showRefreshNotice, setShowRefreshNotice] = useState(true);
@@ -50,10 +51,8 @@ export default function App() {
   const [errMsg, setErrMsg] = useState("");
   const [isSyncing, setIsSyncing] = useState(false);
 
-  // Login and registration form state
   const [authForm, setAuthForm] = useState({ name: "", email: "", password: "" });
 
-  // Account and personal contact details managed in Settings
   const [personalInfo, setPersonalInfo] = useState({
     name: "",
     email: "",
@@ -61,7 +60,6 @@ export default function App() {
     city: ""
   });
 
-  // Clinical and anthropometric health profile parameters
   const [profile, setProfile] = useState({
     age: 24,
     gender: "Male",
@@ -72,14 +70,12 @@ export default function App() {
     health_goals: "Boost Energy & Iron"
   });
 
-  // Dietary diary search and multi-item batch logging queue
   const [foodQuery, setFoodQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [defaultMealType, setDefaultMealType] = useState("Lunch");
   const [selectedMeals, setSelectedMeals] = useState([]);
   const [dailySummary, setDailySummary] = useState(null);
 
-  // Symptom severity ratings (0-3 scale) and clinical blood biomarkers
   const [symptoms, setSymptoms] = useState({
     fatigue_score: 2,
     hair_loss_score: 1,
@@ -96,8 +92,19 @@ export default function App() {
     calcium: 8.8
   });
 
-  // ML inference response containing risk percentages and SHAP attributions
   const [predictions, setPredictions] = useState(null);
+
+  // Sync responsive layout with browser window size
+  useEffect(() => {
+    const updateSize = () => {
+      const mobile = window.innerWidth < 900;
+      setIsMobile(mobile);
+      if (!mobile) setDrawerOpen(false);
+    };
+    updateSize();
+    window.addEventListener("resize", updateSize);
+    return () => window.removeEventListener("resize", updateSize);
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -109,7 +116,6 @@ export default function App() {
     }
   }, [user, authForm.email]);
 
-  // Aggregate macro- and micronutrient totals across all queued meal items
   const batchTotals = selectedMeals.reduce(
     (acc, item) => {
       const factor = Math.max(Number(item.portion_grams) || 0, 0) / 100;
@@ -124,7 +130,6 @@ export default function App() {
     { calories: 0, protein_g: 0, carbs_g: 0, fats_g: 0, iron_mg: 0, calcium_mg: 0 }
   );
 
-  // Fetch latest daily nutritional totals and ML deficiency predictions
   const fetchDashboardData = async (uid, forceNotice = false) => {
     const activeId = uid || user?.id;
     if (!activeId) return;
@@ -135,8 +140,8 @@ export default function App() {
         axios.get(`${apiUrl}/diary/daily-summary/${activeId}?_t=${Date.now()}`),
         axios.get(`${apiUrl}/ml/predict/${activeId}?_t=${Date.now()}`)
       ]);
-      setDailySummary({ ...sumRes.data });
-      setPredictions({ ...predRes.data });
+      setDailySummary(sumRes.data || null);
+      setPredictions(predRes.data || null);
       if (forceNotice && showRefreshNotice) {
         setMsg(`Dashboard refreshed at ${new Date().toLocaleTimeString()} — Latest diet & ML scores synced.`);
       }
@@ -147,7 +152,6 @@ export default function App() {
     }
   };
 
-  // Authenticate existing user or register a new account
   const handleAuth = async (e) => {
     e.preventDefault();
     setMsg("");
@@ -170,13 +174,13 @@ export default function App() {
         email: authForm.email || prev.email
       }));
       setTab("dashboard");
+      setDrawerOpen(false);
       await fetchDashboardData(loggedUser.id, false);
     } catch (err) {
       setErrMsg(err.response?.data?.detail || "Server error: Make sure backend is running on port 8000.");
     }
   };
 
-  // Persist user health profile and recalculate BMI and risk predictions
   const saveProfile = async (e) => {
     e.preventDefault();
     setMsg("");
@@ -191,7 +195,6 @@ export default function App() {
     }
   };
 
-  // Save personal identity fields and profile parameters from Settings
   const savePersonalSettings = async (e) => {
     e.preventDefault();
     setMsg("");
@@ -211,19 +214,17 @@ export default function App() {
     }
   };
 
-  // Query backend food catalog and OpenFoodFacts endpoints
   const searchFood = async () => {
     setErrMsg("");
     const q = foodQuery.trim() || "dal";
     try {
       const res = await axios.get(`${apiUrl}/diary/search-food?query=${encodeURIComponent(q)}`);
-      setSearchResults(res.data.results || []);
+      setSearchResults(Array.isArray(res.data?.results) ? res.data.results : []);
     } catch (err) {
       setErrMsg("Food search failed.");
     }
   };
 
-  // Add or remove a food item from the active meal logging queue
   const toggleFoodSelection = (item) => {
     setSelectedMeals((prev) => {
       const existsIndex = prev.findIndex((m) => m.food_name === item.food_name);
@@ -250,14 +251,12 @@ export default function App() {
     });
   };
 
-  // Update portion size or meal slot for a queued food entry
   const updateSelectedMealField = (uid, field, value) => {
     setSelectedMeals((prev) =>
       prev.map((m) => (m.uid === uid ? { ...m, [field]: value } : m))
     );
   };
 
-  // Submit all queued food entries to the diary API and refresh ML predictions
   const logSelectedMeals = async (e) => {
     e.preventDefault();
     setMsg("");
@@ -305,7 +304,6 @@ export default function App() {
     }
   };
 
-  // Submit clinical symptom assessment scores
   const saveSymptoms = async (e) => {
     e.preventDefault();
     setMsg("");
@@ -320,7 +318,6 @@ export default function App() {
     }
   };
 
-  // Submit structured blood lab biomarkers for Bayesian probability updating
   const saveLab = async (e) => {
     e.preventDefault();
     setMsg("");
@@ -338,7 +335,6 @@ export default function App() {
     }
   };
 
-  // Theme palette tokens for Light and Dark modes
   const theme = darkMode
     ? {
         pageBg: "#0f172a",
@@ -366,11 +362,11 @@ export default function App() {
   const boxStyle = {
     background: theme.cardBg,
     color: theme.text,
-    padding: "20px",
+    padding: isMobile ? "15px" : "20px",
     borderRadius: "10px",
     boxShadow: darkMode ? "0 2px 10px rgba(0,0,0,0.45)" : "0 2px 8px rgba(0,0,0,0.08)",
     border: `1px solid ${theme.border}`,
-    marginBottom: "20px"
+    marginBottom: "18px"
   };
   const inputStyle = {
     width: "100%",
@@ -385,20 +381,22 @@ export default function App() {
   const btnStyle = {
     background: theme.accentGreen,
     color: "#fff",
-    padding: "10px 18px",
+    padding: "10px 16px",
     border: "none",
     borderRadius: "6px",
     cursor: "pointer",
-    fontWeight: "bold"
+    fontWeight: "bold",
+    whiteSpace: "nowrap"
   };
 
-  const predList = predictions?.deficiency_predictions || [];
+  const predList = Array.isArray(predictions?.deficiency_predictions)
+    ? predictions.deficiency_predictions
+    : [];
 
-  // Authentication Screen
   if (!user) {
     return (
-      <div style={{ minHeight: "100vh", background: darkMode ? "#0b1120" : "#f0fdf4", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ ...boxStyle, width: "390px" }}>
+      <div style={{ minHeight: "100vh", background: darkMode ? "#0b1120" : "#f0fdf4", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px" }}>
+        <div style={{ ...boxStyle, width: "100%", maxWidth: "390px", marginBottom: 0 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <h2 style={{ color: "#22c55e", marginBottom: "4px", marginTop: 0 }}>NutriScan AI</h2>
             <button
@@ -449,10 +447,89 @@ export default function App() {
     );
   }
 
-  // Authenticated Workspace with Left Sidebar Navigation
   return (
-    <div style={{ display: "flex", minHeight: "100vh", background: theme.pageBg, color: theme.text }}>
-      {/* Left Navigation Sidebar */}
+    <div style={{ display: "flex", flexDirection: isMobile ? "column" : "row", minHeight: "100vh", background: theme.pageBg, color: theme.text }}>
+      {isMobile && (
+        <header
+          style={{
+            position: "sticky",
+            top: 0,
+            zIndex: 30,
+            background: theme.sidebarBg,
+            color: "#fff",
+            padding: "12px 16px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            boxShadow: "0 2px 8px rgba(0,0,0,0.25)"
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen((prev) => !prev)}
+              aria-label="Toggle Navigation Menu"
+              style={{
+                background: "rgba(255,255,255,0.14)",
+                color: "#fff",
+                border: "1px solid rgba(255,255,255,0.25)",
+                borderRadius: "8px",
+                width: "38px",
+                height: "38px",
+                fontSize: "20px",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center"
+              }}
+            >
+              {drawerOpen ? "✕" : "☰"}
+            </button>
+            <div>
+              <div style={{ fontSize: "17px", fontWeight: "bold", lineHeight: 1.1 }}>NutriScan AI</div>
+              <div style={{ fontSize: "11px", opacity: 0.85 }}>{user.name}</div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setDarkMode(!darkMode)}
+            title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            aria-label="Toggle Theme"
+            style={{
+              background: "rgba(255,255,255,0.14)",
+              color: "#fff",
+              border: "1px solid rgba(255,255,255,0.25)",
+              width: "36px",
+              height: "36px",
+              borderRadius: "8px",
+              cursor: "pointer",
+              fontSize: "16px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center"
+            }}
+          >
+            {darkMode ? "☀️" : "🌙"}
+          </button>
+        </header>
+      )}
+
+      {isMobile && drawerOpen && (
+        <div
+          onClick={() => setDrawerOpen(false)}
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: "rgba(0,0,0,0.45)",
+            zIndex: 35
+          }}
+        />
+      )}
+
       <aside
         style={{
           width: "250px",
@@ -460,17 +537,36 @@ export default function App() {
           background: theme.sidebarBg,
           color: "#fff",
           padding: "20px 14px",
-          display: "flex",
+          display: isMobile && !drawerOpen ? "none" : "flex",
           flexDirection: "column",
-          justifyContent: "space-between"
+          justifyContent: "space-between",
+          position: isMobile ? "fixed" : "sticky",
+          top: 0,
+          left: 0,
+          height: "100vh",
+          zIndex: isMobile ? 40 : 1,
+          boxSizing: "border-box",
+          overflowY: "auto"
         }}
       >
         <div>
-          <div style={{ padding: "0 8px 18px", borderBottom: "1px solid rgba(255,255,255,0.18)" }}>
-            <div style={{ fontSize: "21px", fontWeight: "bold" }}>NutriScan AI</div>
-            <div style={{ fontSize: "12px", opacity: 0.85, marginTop: "4px" }}>
-              {user.name} (ID: {user.id})
+          <div style={{ padding: "0 8px 18px", borderBottom: "1px solid rgba(255,255,255,0.18)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <div style={{ fontSize: "21px", fontWeight: "bold" }}>NutriScan AI</div>
+              <div style={{ fontSize: "12px", opacity: 0.85, marginTop: "4px" }}>
+                {user.name} (ID: {user.id})
+              </div>
             </div>
+            {isMobile && (
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Close Menu"
+                style={{ background: "transparent", color: "#fff", border: "none", fontSize: "20px", cursor: "pointer" }}
+              >
+                ✕
+              </button>
+            )}
           </div>
 
           <nav style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "18px" }}>
@@ -482,6 +578,7 @@ export default function App() {
                   type="button"
                   onClick={async () => {
                     setTab(item.id);
+                    setDrawerOpen(false);
                     setMsg("");
                     setErrMsg("");
                     if (item.id === "dashboard") await fetchDashboardData(user.id, false);
@@ -505,8 +602,7 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Bottom Theme Symbol Toggle & Session Logout */}
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "20px" }}>
           <button
             type="button"
             onClick={() => setDarkMode(!darkMode)}
@@ -532,7 +628,7 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => { setUser(null); setDailySummary(null); setPredictions(null); setSelectedMeals([]); }}
+            onClick={() => { setUser(null); setDrawerOpen(false); setDailySummary(null); setPredictions(null); setSelectedMeals([]); }}
             style={{
               background: "#dc2626",
               color: "#fff",
@@ -549,8 +645,7 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Main Content Panel */}
-      <main style={{ flex: 1, maxWidth: "1050px", margin: "0 auto", padding: "24px 20px" }}>
+      <main style={{ flex: 1, maxWidth: "1050px", width: "100%", margin: "0 auto", padding: isMobile ? "16px 12px" : "24px 22px", boxSizing: "border-box" }}>
         {msg && (
           <div style={{ background: darkMode ? "#14532d" : "#dcfce7", color: darkMode ? "#dcfce7" : "#166534", padding: "12px", borderRadius: "8px", marginBottom: "16px", fontWeight: "bold" }}>
             {msg}
@@ -562,32 +657,31 @@ export default function App() {
           </div>
         )}
 
-        {/* Section 1: Nutritional Health & Deficiency Dashboard */}
         {tab === "dashboard" && (
           <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
-              <h2 style={{ margin: 0 }}>Nutritional Health & Deficiency Dashboard</h2>
+            <div style={{ display: "flex", flexDirection: isMobile ? "column" : "row", justifyContent: "space-between", alignItems: isMobile ? "stretch" : "center", gap: "12px", marginBottom: "14px" }}>
+              <h2 style={{ margin: 0, fontSize: isMobile ? "20px" : "24px" }}>Nutritional Health & Deficiency Dashboard</h2>
               <button style={btnStyle} type="button" onClick={() => fetchDashboardData(user.id, true)}>
                 {isSyncing ? "Updating..." : "Refresh Dashboard"}
               </button>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "14px", marginBottom: "20px" }}>
-              <div style={boxStyle}>
-                <div style={{ color: theme.muted, fontSize: "13px" }}>Today's Calories</div>
-                <div style={{ fontSize: "24px", fontWeight: "bold", color: "#22c55e" }}>{dailySummary?.daily_totals?.calories ?? 0} kcal</div>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", gap: "12px", marginBottom: "18px" }}>
+              <div style={{ ...boxStyle, marginBottom: 0 }}>
+                <div style={{ color: theme.muted, fontSize: "12px" }}>Today's Calories</div>
+                <div style={{ fontSize: "22px", fontWeight: "bold", color: "#22c55e" }}>{dailySummary?.daily_totals?.calories ?? 0} kcal</div>
               </div>
-              <div style={boxStyle}>
-                <div style={{ color: theme.muted, fontSize: "13px" }}>Protein Intake</div>
-                <div style={{ fontSize: "24px", fontWeight: "bold", color: "#3b82f6" }}>{dailySummary?.daily_totals?.protein_g ?? 0} g</div>
+              <div style={{ ...boxStyle, marginBottom: 0 }}>
+                <div style={{ color: theme.muted, fontSize: "12px" }}>Protein Intake</div>
+                <div style={{ fontSize: "22px", fontWeight: "bold", color: "#3b82f6" }}>{dailySummary?.daily_totals?.protein_g ?? 0} g</div>
               </div>
-              <div style={boxStyle}>
-                <div style={{ color: theme.muted, fontSize: "13px" }}>Iron Intake</div>
-                <div style={{ fontSize: "24px", fontWeight: "bold", color: "#f59e0b" }}>{dailySummary?.daily_totals?.iron_mg ?? 0} mg</div>
+              <div style={{ ...boxStyle, marginBottom: 0 }}>
+                <div style={{ color: theme.muted, fontSize: "12px" }}>Iron Intake</div>
+                <div style={{ fontSize: "22px", fontWeight: "bold", color: "#f59e0b" }}>{dailySummary?.daily_totals?.iron_mg ?? 0} mg</div>
               </div>
-              <div style={boxStyle}>
-                <div style={{ color: theme.muted, fontSize: "13px" }}>Clinical Lab Data</div>
-                <div style={{ fontSize: "18px", fontWeight: "bold", color: predictions?.lab_report_used ? "#22c55e" : theme.muted }}>
+              <div style={{ ...boxStyle, marginBottom: 0 }}>
+                <div style={{ color: theme.muted, fontSize: "12px" }}>Clinical Lab Data</div>
+                <div style={{ fontSize: "16px", fontWeight: "bold", color: predictions?.lab_report_used ? "#22c55e" : theme.muted }}>
                   {predictions?.lab_report_used ? "Applied (Bayesian)" : "Pending (Diet+Symp.)"}
                 </div>
               </div>
@@ -596,17 +690,17 @@ export default function App() {
             {predList.length > 0 && (
               <div style={boxStyle}>
                 <h3 style={{ marginTop: 0 }}>Micronutrient Deficiency Risk Chart (%)</h3>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(75px, 1fr))", gap: "12px", alignItems: "end", minHeight: "170px", paddingTop: "16px" }}>
+                <div style={{ display: "grid", gridTemplateColumns: isMobile ? "repeat(2, 1fr)" : "repeat(auto-fit, minmax(75px, 1fr))", gap: "12px", alignItems: "end", minHeight: "160px", paddingTop: "12px" }}>
                   {predList.map((item, idx) => {
                     const pct = Math.min(Math.max(Number(item.risk_score_percent) || 0, 5), 100);
                     return (
                       <div key={item.nutrient} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "6px" }}>
                         <span style={{ fontSize: "12px", fontWeight: "bold" }}>{item.risk_score_percent}%</span>
-                        <div style={{ width: "100%", height: "110px", display: "flex", alignItems: "flex-end", justifyContent: "center", background: theme.subCardBg, borderRadius: "6px", padding: "4px" }}>
+                        <div style={{ width: "100%", height: "100px", display: "flex", alignItems: "flex-end", justifyContent: "center", background: theme.subCardBg, borderRadius: "6px", padding: "4px" }}>
                           <div style={{ width: "75%", height: `${pct}%`, background: BAR_COLORS[idx % BAR_COLORS.length], borderRadius: "4px 4px 0 0" }} />
                         </div>
                         <span style={{ fontSize: "11px", color: theme.muted, textAlign: "center", textTransform: "capitalize" }}>
-                          {item.nutrient.replace("_", " ")}
+                          {String(item.nutrient || "").replace("_", " ")}
                         </span>
                       </div>
                     );
@@ -616,8 +710,8 @@ export default function App() {
             )}
 
             <div style={boxStyle}>
-              <h3>Today's Logged Meals ({dailySummary?.entries_count ?? 0})</h3>
-              {dailySummary?.logs?.length ? (
+              <h3 style={{ marginTop: 0 }}>Today's Logged Meals ({dailySummary?.entries_count ?? 0})</h3>
+              {Array.isArray(dailySummary?.logs) && dailySummary.logs.length > 0 ? (
                 <ul style={{ margin: 0, paddingLeft: "18px" }}>
                   {dailySummary.logs.map((entry) => (
                     <li key={entry.id} style={{ marginBottom: "6px" }}>
@@ -626,49 +720,52 @@ export default function App() {
                   ))}
                 </ul>
               ) : (
-                <p style={{ color: theme.muted, margin: 0 }}>No meals logged today yet. Select "Indian Food Diary" on the left menu.</p>
+                <p style={{ color: theme.muted, margin: 0 }}>No meals logged today yet. Open "Indian Food Diary" from the menu.</p>
               )}
             </div>
 
             <div style={boxStyle}>
-              <h3>Deficiency Risk Scores & SHAP Contributing Factors</h3>
-              <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
-                <thead>
-                  <tr style={{ borderBottom: `2px solid ${theme.border}` }}>
-                    <th style={{ padding: "10px" }}>Nutrient</th>
-                    <th style={{ padding: "10px" }}>Risk Score</th>
-                    <th style={{ padding: "10px" }}>Severity</th>
-                    <th style={{ padding: "10px" }}>Top Contributing Factors</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {predList.map((item) => (
-                    <tr key={item.nutrient} style={{ borderBottom: `1px solid ${theme.border}` }}>
-                      <td style={{ padding: "10px", fontWeight: "bold" }}>{item.nutrient.replace("_", " ")}</td>
-                      <td style={{ padding: "10px" }}>{item.risk_score_percent}%</td>
-                      <td style={{ padding: "10px" }}>
-                        <span style={{
-                          padding: "4px 10px", borderRadius: "12px", fontSize: "12px", color: "#fff",
-                          background: item.severity === "High" ? "#dc2626" : item.severity === "Moderate" ? "#d97706" : "#16a34a"
-                        }}>
-                          {item.severity}
-                        </span>
-                      </td>
-                      <td style={{ padding: "10px", fontSize: "13px", color: theme.muted }}>
-                        {item.top_contributing_factors.map((f) => `${f.factor} (${f.value})`).join(", ")}
-                      </td>
+              <h3 style={{ marginTop: 0 }}>Deficiency Risk Scores & SHAP Contributing Factors</h3>
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", minWidth: "560px", borderCollapse: "collapse", textAlign: "left" }}>
+                  <thead>
+                    <tr style={{ borderBottom: `2px solid ${theme.border}` }}>
+                      <th style={{ padding: "10px" }}>Nutrient</th>
+                      <th style={{ padding: "10px" }}>Risk Score</th>
+                      <th style={{ padding: "10px" }}>Severity</th>
+                      <th style={{ padding: "10px" }}>Top Contributing Factors</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {predList.map((item) => (
+                      <tr key={item.nutrient} style={{ borderBottom: `1px solid ${theme.border}` }}>
+                        <td style={{ padding: "10px", fontWeight: "bold" }}>{String(item.nutrient || "").replace("_", " ")}</td>
+                        <td style={{ padding: "10px" }}>{item.risk_score_percent}%</td>
+                        <td style={{ padding: "10px" }}>
+                          <span style={{
+                            padding: "4px 10px", borderRadius: "12px", fontSize: "12px", color: "#fff",
+                            background: item.severity === "High" ? "#dc2626" : item.severity === "Moderate" ? "#d97706" : "#16a34a"
+                          }}>
+                            {item.severity}
+                          </span>
+                        </td>
+                        <td style={{ padding: "10px", fontSize: "13px", color: theme.muted }}>
+                          {Array.isArray(item.top_contributing_factors)
+                            ? item.top_contributing_factors.map((f) => `${f.factor} (${f.value})`).join(", ")
+                            : ""}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
 
-        {/* Section 2: User Health Profile */}
         {tab === "profile" && (
           <div style={boxStyle}>
-            <h3>User Health Profile</h3>
+            <h3 style={{ marginTop: 0 }}>User Health Profile</h3>
             <form onSubmit={saveProfile}>
               <label>Age</label>
               <input style={inputStyle} type="number" value={profile.age} onChange={(e) => setProfile({ ...profile, age: +e.target.value })} />
@@ -689,10 +786,9 @@ export default function App() {
           </div>
         )}
 
-        {/* Section 3: FSSAI / ICMR-NIN Indian Food Diary */}
         {tab === "diary" && (
           <div style={boxStyle}>
-            <h3>Indian Food Diary (FSSAI & ICMR-IFCT Reference Database)</h3>
+            <h3 style={{ marginTop: 0 }}>Indian Food Diary (FSSAI & ICMR-IFCT Reference Database)</h3>
 
             <div style={{ display: "flex", gap: "12px", alignItems: "center", marginBottom: "14px", flexWrap: "wrap" }}>
               <span style={{ fontSize: "14px", fontWeight: "bold" }}>Default Meal Type:</span>
@@ -730,7 +826,7 @@ export default function App() {
                         background: isSelected ? "#16a34a" : theme.subCardBg,
                         color: isSelected ? "#fff" : theme.text,
                         cursor: "pointer",
-                        fontSize: "13px",
+                        fontSize: "12px",
                         fontWeight: isSelected ? "bold" : "normal"
                       }}
                     >
@@ -741,7 +837,7 @@ export default function App() {
               </div>
             </div>
 
-            <div style={{ display: "flex", gap: "10px", marginBottom: "12px" }}>
+            <div style={{ display: "flex", flexDirection: isMobile ? "column" : "row", gap: "10px", marginBottom: "12px" }}>
               <input
                 style={{ ...inputStyle, margin: 0 }}
                 placeholder="Search Indian food (e.g., roti, chawal, dal, paneer, ragi, poha, idli)..."
@@ -763,6 +859,7 @@ export default function App() {
                     borderRadius: "6px",
                     marginBottom: "6px",
                     cursor: "pointer",
+                    fontSize: "13px",
                     background: isSelected ? (darkMode ? "#14532d" : "#dcfce7") : theme.subCardBg
                   }}
                 >
@@ -785,7 +882,7 @@ export default function App() {
                         key={m.uid}
                         style={{
                           display: "grid",
-                          gridTemplateColumns: "2fr 1fr 1fr auto auto",
+                          gridTemplateColumns: isMobile ? "1fr" : "2fr 1fr 1fr auto auto",
                           gap: "10px",
                           alignItems: "center",
                           padding: "10px 12px",
@@ -843,7 +940,7 @@ export default function App() {
                 <div style={{ fontWeight: "bold", color: "#22c55e", marginBottom: "6px" }}>
                   Combined Auto-Calculated Intake ({selectedMeals.length} item(s)):
                 </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "16px", fontSize: "14px" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", fontSize: "13px" }}>
                   <span><strong>Calories:</strong> {batchTotals.calories.toFixed(1)} kcal</span>
                   <span><strong>Protein:</strong> {batchTotals.protein_g.toFixed(1)} g</span>
                   <span><strong>Carbs:</strong> {batchTotals.carbs_g.toFixed(1)} g</span>
@@ -853,16 +950,15 @@ export default function App() {
                 </div>
               </div>
 
-              <button style={btnStyle} type="submit">Log All Selected Meals & Update Dashboard</button>
+              <button style={{ ...btnStyle, width: isMobile ? "100%" : "auto" }} type="submit">Log All Selected Meals & Update Dashboard</button>
             </form>
           </div>
         )}
 
-        {/* Section 4: Symptom Severity & Blood Biomarker Report */}
         {tab === "health" && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: "18px" }}>
             <div style={boxStyle}>
-              <h3>Symptom Assessment (0 = None to 3 = Severe)</h3>
+              <h3 style={{ marginTop: 0 }}>Symptom Assessment (0 = None to 3 = Severe)</h3>
               <form onSubmit={saveSymptoms}>
                 {["fatigue_score", "hair_loss_score", "skin_issues_score", "muscle_weakness_score", "mood_changes_score"].map((k) => (
                   <div key={k}>
@@ -875,7 +971,7 @@ export default function App() {
               </form>
             </div>
             <div style={boxStyle}>
-              <h3>Blood Test Lab Values</h3>
+              <h3 style={{ marginTop: 0 }}>Blood Test Lab Values</h3>
               <form onSubmit={saveLab}>
                 {["hemoglobin", "vitamin_d", "vitamin_b12", "iron", "calcium"].map((k) => (
                   <div key={k}>
@@ -890,13 +986,12 @@ export default function App() {
           </div>
         )}
 
-        {/* Section 5: Account Settings & Personal Details */}
         {tab === "settings" && (
           <div style={boxStyle}>
-            <h3>Settings & Personal Details</h3>
+            <h3 style={{ marginTop: 0 }}>Settings & Personal Details</h3>
 
             <form onSubmit={savePersonalSettings}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "14px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: "14px" }}>
                 <div>
                   <label>Full Name</label>
                   <input
@@ -986,7 +1081,7 @@ export default function App() {
               <button style={btnStyle} type="submit">Save Personal & Profile Details</button>
             </form>
 
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 0", marginTop: "18px", borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}` }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", padding: "16px 0", marginTop: "18px", borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}` }}>
               <div>
                 <strong>Refresh Notification Banner</strong>
                 <div style={{ fontSize: "13px", color: theme.muted }}>Show confirmation banner when clicking Refresh Dashboard</div>
@@ -995,7 +1090,7 @@ export default function App() {
                 type="checkbox"
                 checked={showRefreshNotice}
                 onChange={(e) => setShowRefreshNotice(e.target.checked)}
-                style={{ width: "18px", height: "18px", cursor: "pointer" }}
+                style={{ width: "18px", height: "18px", cursor: "pointer", flexShrink: 0 }}
               />
             </div>
 

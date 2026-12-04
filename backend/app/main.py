@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import Base, engine
 from . import models
-from .routes import auth, diary, health, predict
+from .routes import auth, diary, health, predict, recommendations
 
 # Automatically create all SQLite tables on startup
 models.Base.metadata.create_all(bind=engine)
@@ -34,3 +34,4 @@ def root():
         "status": "running",
         "service": "NutriScan AI Backend"
     }
+app.include_router(recommendations.router)
